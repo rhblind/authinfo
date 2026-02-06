@@ -24,8 +24,12 @@ Install authinfo and set up a simple credential:
 echo 'machine api.github.com login myusername password ghp_mytoken123' >> ~/.authinfo
 chmod 600 ~/.authinfo
 
-# Use it in your scripts
+# Use it in your scripts (bash/zsh)
 eval $(authinfo api.github.com)
+curl -H "Authorization: token $API_GITHUB_COM_PASSWORD" https://api.github.com/user
+
+# Or in Fish shell
+authinfo api.github.com --format fish-export | source
 curl -H "Authorization: token $API_GITHUB_COM_PASSWORD" https://api.github.com/user
 ```
 
@@ -115,6 +119,10 @@ authinfo database.com --port 5432
 
 **Different output formats:**
 ```bash
+authinfo github.com --format fish-export
+# Output: set -gx GITHUB_COM_USER myuser
+#         set -gx GITHUB_COM_PASSWORD mytoken
+
 authinfo github.com --format json
 # Output: {"user":"myuser","password":"mytoken","port":"443","protocol":"https"}
 
@@ -180,7 +188,7 @@ authinfo <hostname> [options]
   -f, --file <path>      Custom authinfo file path (auto-detects .gpg vs plain)
   -u, --user <username>  Match specific user
   -p, --port <port>      Match specific port
-  -o, --format <style>   Output format: export|json|raw (default: export)
+  -o, --format <style>   Output format: export|fish-export|json|raw (default: export)
   -P, --prefix <string>  Environment variable prefix (default: derived from hostname)
   -l, --list-files       Show search order and which files exist
   -d, --debug            Show debug information about parsed entries

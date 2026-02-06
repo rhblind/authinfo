@@ -90,13 +90,15 @@ func main() {
 		// Full output in specified format
 		switch config.Format {
 		case "export":
-			printExports(entry, config)
+			printShellExports(entry, config, "export %s_%s=%s\n")
+		case "fish-export":
+			printShellExports(entry, config, "set -gx %s_%s %s\n")
 		case "json":
 			printJSON(entry)
 		case "raw":
 			printRaw(entry, config)
 		default:
-			printExports(entry, config)
+			printShellExports(entry, config, "export %s_%s=%s\n")
 		}
 	}
 }
@@ -158,7 +160,7 @@ Options:
   -f, --file <path>      Custom authinfo file path (auto-detects .gpg vs plain)
   -u, --user <username>  Match specific user
   -p, --port <port>      Match specific port
-  -o, --format <style>   Output format: export|json|raw (default: export)
+  -o, --format <style>   Output format: export|fish-export|json|raw (default: export)
   -P, --prefix <string>  Environment variable prefix (default: derived from hostname)
   -l, --list-files       Show search order and which files exist
   -d, --debug            Show debug information about parsed entries
@@ -420,32 +422,31 @@ func generatePrefix(hostname, customPrefix string) string {
 	prefix := strings.ToUpper(hostname)
 	prefix = strings.ReplaceAll(prefix, ".", "_")
 	prefix = strings.ReplaceAll(prefix, "-", "_")
-	
+
 	return prefix
 }
 
-func printExports(entry AuthEntry, config *Config) {
+func printShellExports(entry AuthEntry, config *Config, format string) {
 	prefix := generatePrefix(config.Hostname, config.Prefix)
-
 	if entry.Login != "" {
-		fmt.Printf("export %s_USER=%s\n", prefix, shellEscape(entry.Login))
+		fmt.Printf(format, prefix, "USER", shellEscape(entry.Login))
 	}
 	if entry.Password != "" {
-		fmt.Printf("export %s_PASSWORD=%s\n", prefix, shellEscape(entry.Password))
+		fmt.Printf(format, prefix, "PASSWORD", shellEscape(entry.Password))
 	}
 	if entry.Port != "" {
-		fmt.Printf("export %s_PORT=%s\n", prefix, shellEscape(entry.Port))
+		fmt.Printf(format, prefix, "PORT", shellEscape(entry.Port))
 	}
 	if entry.Protocol != "" {
-		fmt.Printf("export %s_PROTOCOL=%s\n", prefix, shellEscape(entry.Protocol))
+		fmt.Printf(format, prefix, "PROTOCOL", shellEscape(entry.Protocol))
 	}
 }
 
 func printJSON(entry AuthEntry) {
-	fmt.Printf(`{"user":"%s","password":"%s","port":"%s","protocol":"%s"}`, 
-		jsonEscape(entry.Login), 
-		jsonEscape(entry.Password), 
-		jsonEscape(entry.Port), 
+	fmt.Printf(`{"user":"%s","password":"%s","port":"%s","protocol":"%s"}`,
+		jsonEscape(entry.Login),
+		jsonEscape(entry.Password),
+		jsonEscape(entry.Port),
 		jsonEscape(entry.Protocol))
 	fmt.Println()
 }
@@ -468,12 +469,14 @@ func printRaw(entry AuthEntry, config *Config) {
 
 func shellEscape(s string) string {
 	if s == "" {
-		return `""`
+		return "''"
 	}
-	
-	// If string contains special characters, quote it
-	if strings.ContainsAny(s, " \t\n\r\"'\\$`!") {
-		// Escape single quotes by ending quote, adding escaped quote, starting quote again
+
+	// If string contains special characters, quote it with single quotes.
+	// This works for bash, zsh, and fish shells. Single quotes preserve
+	// literal values; to include a single quote, end the quoted section,
+	// add an escaped quote, and reopen: 'foo'\''bar' -> foo'bar
+	if strings.ContainsAny(s, " \t\n\r\"'\\$`!#(){}|&;<>*?~") {
 		escaped := strings.ReplaceAll(s, `'`, `'\''`)
 		return fmt.Sprintf("'%s'", escaped)
 	}

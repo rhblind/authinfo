@@ -70,6 +70,12 @@ machine api.service.com login apiuser password secretkey`
 			expectFailure:  false,
 		},
 		{
+			name:           "fish-export format",
+			args:           []string{"-f", testFile, "github.com", "-o", "fish-export"},
+			expectedOutput: "set -gx GITHUB_COM_USER testuser",
+			expectFailure:  false,
+		},
+		{
 			name:           "raw format",
 			args:           []string{"-f", testFile, "api.service.com", "-o", "raw"},
 			expectedOutput: "user=apiuser password=secretkey port= protocol=",
@@ -393,16 +399,92 @@ func TestCLIShellEvaluation(t *testing.T) {
 	}
 }
 
+// Test Fish shell format output with custom prefix
+func TestCLIFishExportFormat(t *testing.T) {
+	binaryPath := buildTestBinary(t)
+	defer os.Remove(binaryPath)
+
+	tempDir := t.TempDir()
+	testFile := filepath.Join(tempDir, "fish-test")
+
+	testContent := `machine github.com login testuser password "test password" port 443 protocol https
+machine special.com login user password "password with 'quotes' and $vars"`
+
+	err := os.WriteFile(testFile, []byte(testContent), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name          string
+		args          []string
+		expectedLines []string
+		description   string
+	}{
+		{
+			name: "fish export all fields",
+			args: []string{"-f", testFile, "github.com", "-o", "fish-export"},
+			expectedLines: []string{
+				"set -gx GITHUB_COM_USER testuser",
+				"set -gx GITHUB_COM_PASSWORD 'test password'",
+				"set -gx GITHUB_COM_PORT 443",
+				"set -gx GITHUB_COM_PROTOCOL https",
+			},
+			description: "Should produce Fish set -gx statements for all fields",
+		},
+		{
+			name: "fish export with custom prefix",
+			args: []string{"-f", testFile, "github.com", "-o", "fish-export", "-P", "GH"},
+			expectedLines: []string{
+				"set -gx GH_USER testuser",
+				"set -gx GH_PASSWORD 'test password'",
+			},
+			description: "Should use custom prefix with Fish format",
+		},
+		{
+			name: "fish export escapes special characters",
+			args: []string{"-f", testFile, "special.com", "-o", "fish-export"},
+			expectedLines: []string{
+				"set -gx SPECIAL_COM_USER user",
+				`set -gx SPECIAL_COM_PASSWORD 'password with '\''quotes'\'' and $vars'`,
+			},
+			description: "Should properly escape single quotes and special chars for Fish",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := exec.Command(binaryPath, tt.args...)
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout = &stdout
+			cmd.Stderr = &stderr
+
+			err := cmd.Run()
+			if err != nil {
+				t.Errorf("Command failed: %v\nStderr: %s", err, stderr.String())
+				return
+			}
+
+			output := stdout.String()
+			for _, expected := range tt.expectedLines {
+				if !strings.Contains(output, expected) {
+					t.Errorf("%s\nExpected output to contain: %q\nGot:\n%s", tt.description, expected, output)
+				}
+			}
+		})
+	}
+}
+
 // Helper function to build binary for benchmarks
 func buildBenchmarkBinary(b *testing.B) string {
 	binaryPath := filepath.Join(b.TempDir(), "authinfo-bench")
-	
+
 	cmd := exec.Command("go", "build", "-o", binaryPath, ".")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		b.Fatalf("Failed to build benchmark binary: %v\nOutput: %s", err, output)
 	}
-	
+
 	return binaryPath
 }
 

@@ -171,7 +171,7 @@ func TestShellEscape(t *testing.T) {
 		expected string
 	}{
 		{"simple", "simple"},
-		{"", `""`},
+		{"", "''"},
 		{"with spaces", "'with spaces'"},
 		{"with'quote", `'with'\''quote'`},
 		{"with\"doublequote", `'with"doublequote'`},
@@ -179,6 +179,14 @@ func TestShellEscape(t *testing.T) {
 		{"with`backtick", "'with`backtick'"},
 		{"with\\backslash", `'with\backslash'`},
 		{"with!exclamation", `'with!exclamation'`},
+		{"with#hash", "'with#hash'"},
+		{"with(paren)", "'with(paren)'"},
+		{"with*glob", "'with*glob'"},
+		{"with~tilde", "'with~tilde'"},
+		{"with;semicolon", "'with;semicolon'"},
+		{"with|pipe", "'with|pipe'"},
+		{"with&ampersand", "'with&ampersand'"},
+		{"with<>angle", "'with<>angle'"},
 		{"normal_text123", "normal_text123"},
 	}
 
@@ -379,6 +387,14 @@ func TestParseArgs(t *testing.T) {
 				File:     "myfile",
 				User:     "user",
 				Format:   "raw",
+			},
+		},
+		{
+			name: "fish-export format",
+			args: []string{"--format", "fish-export", "host.com"},
+			expected: &Config{
+				Hostname: "host.com",
+				Format:   "fish-export",
 			},
 		},
 		{
